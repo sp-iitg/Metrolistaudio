@@ -27,7 +27,6 @@ import coil3.imageLoader
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.SettableFuture
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.PlaylistItem
 import com.metrolist.innertube.models.SongItem
@@ -123,13 +122,14 @@ constructor(
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
-    @Deprecated("Deprecated in MediaLibrarySession.Callback")
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onPlaybackResumption(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo
-    ): ListenableFuture<MediaItemsWithStartPosition> {
-        return SettableFuture.create<MediaItemsWithStartPosition>()
-    }
+    ): ListenableFuture<MediaItemsWithStartPosition> =
+        Futures.immediateFuture(
+            MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET),
+        )
 
     override fun onGetLibraryRoot(
         session: MediaLibrarySession,
@@ -584,7 +584,7 @@ constructor(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> =
-        scope.future {
+        scope.future(Dispatchers.IO) {
             val defaultResult = MediaItemsWithStartPosition(emptyList(), startIndex, startPositionMs)
             val voiceQuery = mediaItems.firstOrNull()?.requestMetadata?.searchQuery
 
@@ -701,6 +701,26 @@ constructor(
                 MusicService.SEARCH -> {
                     val songId = path.getOrNull(2) ?: return@future defaultResult
                     val searchQuery = path.getOrNull(1) ?: return@future defaultResult
+
+                    val isVoiceSearch = songId.isBlank() && searchQuery.isNotBlank()
+
+                    if (isVoiceSearch) {
+                        //Search if the voiceQuery is about a local playlist and play only the songs in that playlist
+                        val localPlaylists = database.searchPlaylists(searchQuery).first()
+                        val exactLocalPlaylist = localPlaylists.firstOrNull {
+                            it.playlist.name.equals(searchQuery, ignoreCase = true)
+                        }
+                        if (exactLocalPlaylist != null) {
+                            val playlistSongs = database.playlistSongs(exactLocalPlaylist.playlist.id).first()
+                            if (playlistSongs.isNotEmpty()) {
+                                return@future MediaItemsWithStartPosition(
+                                    playlistSongs.map { it.song.toMediaItem() },
+                                    0,
+                                    C.TIME_UNSET
+                                )
+                            }
+                        }
+                    }
                     
                     val searchResults = mutableListOf<Song>()
 
@@ -762,9 +782,22 @@ constructor(
                     if (searchResults.isEmpty()) {
                         return@future defaultResult
                     }
-                    
+
+                    //Check if the voiceQuery is about a specific song and plays only that
+                    if (isVoiceSearch) {
+                        val snapshot: List<Song> = synchronized(searchResults) { searchResults.toList() }
+                        val bestMatch = VoiceSearchMatcher.findBest(searchQuery, snapshot)
+                        if (bestMatch != null) {
+                            return@future MediaItemsWithStartPosition(
+                                listOf(bestMatch.toMediaItem()),
+                                0,
+                                C.TIME_UNSET,
+                            )
+                        }
+                    }
+
                     val targetIndex = searchResults.indexOfFirst { it.id == songId }
-                    
+
                     MediaItemsWithStartPosition(
                         searchResults.map { it.toMediaItem() },
                         if (targetIndex >= 0) targetIndex else 0,
