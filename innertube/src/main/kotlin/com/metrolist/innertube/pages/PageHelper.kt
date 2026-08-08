@@ -176,12 +176,14 @@ object PageHelper {
             val expandedRuns = section.splitArtistsByConjunction()
             if (expandedRuns.none { it.isArtistRun() }) return@flatMap emptyList()
             expandedRuns.mapNotNull { run ->
+                val trimmed = run.text.trim()
+                if (trimmed.isBlank() || trimmed in listOf("•", ",")) return@mapNotNull null
                 val browseEndpoint = run.navigationEndpoint?.browseEndpoint
                 val browseId = browseEndpoint?.browseId
                 when {
                     browseId?.startsWith("UC") == true || browseEndpoint?.isArtistEndpoint == true ->
-                        Artist(run.text, browseId)
-                    browseId == null && !run.text.isMetadataText() -> Artist(run.text.trim(), null)
+                        Artist(trimmed, browseId)
+                    browseId == null && !run.text.isMetadataText() -> Artist(trimmed, null)
                     else -> null
                 }
             }
@@ -192,9 +194,10 @@ object PageHelper {
             section
                 .splitArtistsByConjunction()
                 .filter { run ->
+                    val trimmed = run.text.trim()
                     run.navigationEndpoint?.browseEndpoint == null &&
-                        run.text.isNotBlank() &&
-                        run.text.trim() != "," &&
+                        trimmed.isNotBlank() &&
+                        trimmed !in listOf("•", ",") &&
                         !run.text.isMetadataText()
                 }
                 .map { Artist(it.text.trim(), null) }
