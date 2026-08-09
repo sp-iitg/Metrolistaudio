@@ -328,10 +328,9 @@ fun SearchScreen(
                     }
 
                     Lifecycle.Event.ON_PAUSE -> {
+                        // Do not manually hide keyboard here — Android dismisses it automatically during back navigation, and doing it manually races with that and causes flicker.
                         if (isHandlingScrollToTop) return@LifecycleEventObserver
-                        // Clear focus when pausing to prevent keyboard from showing on resume
                         focusManager.clearFocus()
-                        keyboardController?.hide()
                     }
 
                     else -> {}
