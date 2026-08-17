@@ -1024,4 +1024,5 @@
     <string name="stream_source_web_creator_desc">Creator web client.</string>
     <string name="stream_source_android_creator">ANDROID_CREATOR</string>
     <string name="stream_source_android_creator_desc">Android creator client. Off by default; needs DroidGuard.</string>
+    <string name="playlist_pending_youtube">%1$s was created on this device only. It will be added to YouTube on the next sync.</string>
 </resources>
